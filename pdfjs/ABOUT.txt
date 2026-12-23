@@ -1,0 +1,2 @@
+PDF.js 6.5.438 (Mozilla, Apache License 2.0), legacy build, from the pdfjs-dist package on npm.
+Used by the choir website to show the music on phones, tablets and computers.

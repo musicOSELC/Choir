@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" id="vpmeta" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:,">
+<title>Cantate Choir</title>
+<style>
+  :root { --ink:#1a1a1a; --soft:#555; --line:#ddd; --bg:#faf8f4;
+          --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:20px/1.45 Georgia, "Times New Roman", serif; }
+  header { background:#20242c; color:#fff; padding:22px 18px 18px; text-align:center; }
+  header h1 { margin:0; font-size:30px; font-weight:normal; letter-spacing:.3px; }
+  header p { margin:6px 0 0; font:18px/1.4 var(--sans); color:#d6d6d6; }
+  main { max-width:760px; margin:0 auto; padding:14px 14px 60px; }
+  .piece { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px 16px 16px;
+           margin:16px 0; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+  .piece h2 { margin:0; font-size:27px; font-style:italic; font-weight:normal; line-height:1.2; }
+  .piece p { margin:4px 0 0; }
+  .composer { color:var(--soft); }
+  .when { font:18px/1.4 var(--sans); color:#333; margin-top:8px !important; }
+  .day { font-style:italic; font-size:19px; color:#7a1f1f; margin-top:6px !important; }
+  .note { font:18px/1.4 var(--sans); background:#fff7d6; border-radius:8px; padding:8px 10px; margin-top:10px !important; }
+  .parts { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-top:14px; }
+  a.part { display:flex; align-items:center; justify-content:center; min-height:68px; padding:8px;
+           border-radius:12px; color:#fff; text-decoration:none; text-align:center;
+           font:bold 23px/1.15 var(--sans); border:4px solid transparent; }
+  a.part:focus-visible { outline:4px solid #f5b400; outline-offset:2px; }
+  .pdf { margin-top:12px !important; font:18px var(--sans); }
+  .pdf a { color:#1d4ed8; }
+  .empty { text-align:center; color:var(--soft); margin-top:40px; }
+  footer { text-align:center; color:#888; font:15px var(--sans); padding:0 14px 30px; }
+
+  /* the listening screen: music on top, player at the bottom */
+  /* iPhone: quick taps on the size buttons were taken as a double-tap and zoomed the whole page
+     (Richard 2026-12-19). "manipulation" stops double-tap zoom; pinching the music is ours. */
+  #view { touch-action:manipulation; }
+  .vtop, .vbar { touch-action:none; }
+  #view { position:fixed; inset:0; background:#fff; display:flex; flex-direction:column; z-index:5;
+          font-family:var(--sans); }
+  #view[hidden] { display:none; }
+  .vtop { background:#20242c; color:#fff; padding:8px 10px; }
+  .vrow { display:flex; align-items:center; gap:8px; }
+  .vtop button { font:bold 18px var(--sans); min-height:46px; border-radius:10px; border:2px solid #fff;
+                 background:transparent; color:#fff; padding:0 12px; cursor:pointer; }
+  /* title and part centred, the same size as the tap line (Richard 2026-12-19) */
+  .vtitle { flex:1; min-width:0; line-height:1.25; text-align:center; }
+  .vtitle .t { font:italic 20px Georgia, serif; overflow-wrap:anywhere; }
+  .vtitle .p { font-size:20px; color:#f5d77a; font-weight:bold; }
+  .vtop .vspace { visibility:hidden; }   /* as wide as Back, so the title sits in the middle */
+  .vparts { display:flex; gap:6px; margin-top:8px; overflow-x:auto; }
+  .vzoom { display:flex; gap:6px; margin-top:8px; }
+  .vzoom button { flex:1 1 0; font-size:16px; min-height:40px; }
+  .vparts a { flex:1 1 auto; min-width:0; text-align:center; color:#fff; text-decoration:none;
+              font:bold 15px var(--sans); padding:8px 5px; border-radius:8px; border:3px solid transparent;
+              opacity:.8; white-space:nowrap; }
+  .vparts[hidden] { display:none; }   /* one part per screen: less clutter (Richard 2026-12-19) */
+  .vparts a.on { border-color:#f5b400; opacity:1; }
+  .music { flex:1; overflow:auto; background:#d9d9de; -webkit-overflow-scrolling:touch;
+           touch-action:pan-x pan-y; }   /* pinching is handled by the page, so the music is redrawn sharp */
+  .sheet { transform-origin:0 0; }
+  .music img, .music canvas { display:block; margin:0 auto 8px; background:#fff; max-width:none; }
+  .music.taps img, .music.taps canvas { cursor:pointer; }
+  .vhint { margin-top:8px; font-size:20px; font-weight:bold; text-align:center; color:#f5d77a; line-height:1.25; }
+  .music .msg { padding:30px 18px; text-align:center; color:#444; font-size:19px; }
+  .vbar { background:#f1f1f3; border-top:1px solid #ccc; padding:8px 10px 10px; }
+  .vbar .row { display:flex; gap:8px; align-items:center; }
+  .vbar button { font:bold 19px var(--sans); min-height:54px; border-radius:12px; border:2px solid #20242c;
+                 background:#fff; color:#20242c; padding:0 12px; cursor:pointer; }
+  .vbar button.play { background:#20242c; color:#fff; flex:1; }
+  @media (max-width: 540px) {
+    .vbar button { min-height:50px; }
+    .vhint, .vtitle .t, .vtitle .p { font-size:18px; }
+  }
+  /* a phone on its side: everything on one line at the top and one at the bottom, so the
+     music gets the screen (Richard 2026-12-19) */
+  @media (max-height: 520px) {
+    .vtop { display:flex; align-items:center; gap:8px; padding:4px 8px; }
+    .vtop .vrow { flex:1; min-width:0; }
+    .vtop button { min-height:38px; font-size:16px; padding:0 10px; }
+    .vtop .vspace { display:none; }
+    .vtitle { display:flex; justify-content:center; align-items:baseline; gap:10px; min-width:0; }
+    .vtitle .t, .vtitle .p { font-size:17px; white-space:nowrap; }
+    .vtitle .t { overflow:hidden; text-overflow:ellipsis; }
+    .vzoom { margin-top:0; flex:0 0 auto; }
+    .vzoom button { flex:0 0 auto; font-size:15px; min-height:38px; }
+    .vhint { display:none; }
+    .vbar { display:flex; align-items:center; gap:10px; padding:4px 8px; }
+    .vbar .row { flex:0 0 150px; }
+    .vbar button { min-height:40px; font-size:17px; }
+    .vbar .bar { flex:1; margin-top:0; }
+  }
+  .bar { display:flex; align-items:center; gap:10px; margin-top:8px; font-size:17px; }
+  .bar input { flex:1; height:34px; accent-color:#20242c; }
+  .time { min-width:92px; text-align:right; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cantate Choir</h1>
+  <p>Tap your part to listen.</p>
+</header>
+<main>
+<section class="piece" data-until="2026-12-24" data-title="Alleluia and Verse for Christmas Eve"
+ data-composer="Healey Willan" data-pages="[]" data-pdf="tracks/alleluia-and-verse-for-christmas-eve-g-major/music.pdf"
+ data-bars="{&quot;t&quot;:[2.61,7.83,10.43,15.65,22.83,26.74,35.22,37.83],&quot;b&quot;:[[0,0.1358,0.1541,0.4683,0.3595],[0,0.4683,0.1541,0.6305,0.3595],[0,0.6305,0.1541,0.865,0.3595],[0,0.1358,0.371,0.6469,0.5704],[0,0.6469,0.371,0.865,0.5704],[0,0.1358,0.5813,0.5202,0.7867],[0,0.5202,0.5813,0.6617,0.7867],[0,0.6617,0.5813,0.8626,0.7867]]}">
+<h2>Alleluia and Verse for Christmas Eve</h2>
+<p class="composer">Healey Willan</p><p class="day">The Nativity of Our Lord (Christmas Eve)</p><p class="when">For Thursday 24 December 2026</p>
+<div class="parts"><a class="part" style="background:#b42318" href="tracks/alleluia-and-verse-for-christmas-eve-g-major/soprano.mp3" data-label="Soprano">Soprano</a><a class="part" style="background:#9a4a00" href="tracks/alleluia-and-verse-for-christmas-eve-g-major/alto.mp3" data-label="Alto">Alto</a><a class="part" style="background:#1e6b34" href="tracks/alleluia-and-verse-for-christmas-eve-g-major/tenor.mp3" data-label="Tenor">Tenor</a><a class="part" style="background:#1d4ed8" href="tracks/alleluia-and-verse-for-christmas-eve-g-major/bass.mp3" data-label="Bass">Bass</a><a class="part" style="background:#3f3f46" href="tracks/alleluia-and-verse-for-christmas-eve-g-major/all-parts.mp3" data-label="All parts">All parts</a></div>
+<p class="pdf"><a href="tracks/alleluia-and-verse-for-christmas-eve-g-major/music.pdf">Print the music (PDF)</a></p>
+</section>
+<section class="piece" data-until="2026-12-24" data-title="Psallite unigenito"
+ data-composer="Michael Praetorius" data-pages="[]" data-pdf="tracks/psallite-unigenito-g-major/music.pdf"
+ data-bars="">
+<h2>Psallite unigenito</h2>
+<p class="composer">Michael Praetorius</p><p class="day">The Nativity of Our Lord (Christmas Eve)</p><p class="when">For Thursday 24 December 2026</p>
+<div class="parts"><a class="part" style="background:#b42318" href="tracks/psallite-unigenito-g-major/soprano.mp3" data-label="Soprano">Soprano</a><a class="part" style="background:#9a4a00" href="tracks/psallite-unigenito-g-major/alto.mp3" data-label="Alto">Alto</a><a class="part" style="background:#1e6b34" href="tracks/psallite-unigenito-g-major/tenor.mp3" data-label="Tenor">Tenor</a><a class="part" style="background:#1d4ed8" href="tracks/psallite-unigenito-g-major/bass.mp3" data-label="Bass">Bass</a><a class="part" style="background:#3f3f46" href="tracks/psallite-unigenito-g-major/all-parts.mp3" data-label="All parts">All parts</a></div>
+<p class="pdf"><a href="tracks/psallite-unigenito-g-major/music.pdf">Print the music (PDF)</a></p>
+</section>
+<section class="piece" data-until="2026-12-25" data-title="Hark, What Good News!"
+ data-composer="Crawford R. Thoburn" data-pages="[]" data-pdf="tracks/hark-what-good-news-e-flat-major/music.pdf"
+ data-bars="{&quot;t&quot;:[2.31,2.88,4.62,6.35,8.08,9.81,11.54,13.27,15.0,16.73,18.46,20.19,21.92,23.65,25.38,27.12,28.85,30.58,32.31,34.04,35.77,37.5,39.23,40.96,42.69,44.42,46.15,47.88,49.62,51.35,53.08,54.81,56.54,58.27,60.0,61.73,63.46,65.19,66.92,68.65,70.38,72.12,73.85,75.58,77.31,79.04,80.77,82.5,84.23,85.96,87.69,89.42,91.15,92.88,94.62,96.35,98.08,99.81,101.54,103.27,105.0,106.73,108.46,110.19,111.92,113.65,115.38,117.12,118.85,120.58,122.31,124.04,125.77,127.5,129.23,130.96,132.69,134.42,136.15,137.88,139.62,141.35,143.08,144.81,146.54,148.27,150.0,151.73,153.46,155.19,156.92,158.65,160.38,162.12,163.85,165.58,167.31,169.04,170.77,172.5,174.23,175.96,177.69,179.42,181.15,182.88,184.62,186.35,188.08,189.81,191.54,193.27],&quot;b&quot;:[[0,0.2295,0.267,0.3217,0.4089],[0,0.3217,0.267,0.3964,0.4089],[0,0.3964,0.267,0.4711,0.4089],[0,0.4711,0.267,0.5464,0.4089],[0,0.5464,0.267,0.6211,0.4089],[0,0.6211,0.267,0.6958,0.4089],[0,0.6958,0.267,0.7711,0.4089],[0,0.7711,0.267,0.8458,0.4089],[0,0.1904,0.415,0.3199,0.6721],[0,0.3199,0.415,0.4151,0.6721],[0,0.4151,0.415,0.4946,0.6721],[0,0.4946,0.415,0.5819,0.6721],[0,0.5819,0.415,0.6699,0.6721],[0,0.6699,0.415,0.7572,0.6721],[0,0.7572,0.415,0.8452,0.6721],[0,0.1904,0.6892,0.3241,0.9457],[0,0.3241,0.6892,0.412,0.9457],[0,0.412,0.6892,0.5,0.9457],[0,0.5,0.6892,0.588,0.9457],[0,0.588,0.6892,0.6759,0.9457],[0,0.6759,0.6892,0.756,0.9457],[0,0.756,0.6892,0.8446,0.9457],[1,0.1904,0.0752,0.3241,0.3379],[1,0.3241,0.0752,0.412,0.3379],[1,0.412,0.0752,0.4922,0.3379],[1,0.4922,0.0752,0.5801,0.3379],[1,0.5801,0.0752,0.6687,0.3379],[1,0.6687,0.0752,0.7645,0.3379],[1,0.7645,0.0752,0.8452,0.3379],[1,0.1904,0.3337,0.306,0.5383],[1,0.306,0.3337,0.3831,0.5383],[1,0.3831,0.3337,0.4602,0.5383],[1,0.4602,0.3337,0.5373,0.5383],[1,0.5373,0.3337,0.6145,0.5383],[1,0.6145,0.3337,0.6916,0.5383],[1,0.6916,0.3337,0.7687,0.5383],[1,0.7687,0.3337,0.8458,0.5383],[1,0.1904,0.5317,0.312,0.742],[1,0.312,0.5317,0.388,0.742],[1,0.388,0.5317,0.4639,0.742],[1,0.4639,0.5317,0.5398,0.742],[1,0.5398,0.5317,0.6157,0.742],[1,0.6157,0.5317,0.6922,0.742],[1,0.6922,0.5317,0.7681,0.742],[1,0.7681,0.5317,0.8446,0.742],[1,0.1904,0.7354,0.3114,0.9448],[1,0.3114,0.7354,0.3873,0.9448],[1,0.3873,0.7354,0.4633,0.9448],[1,0.4633,0.7354,0.541,0.9448],[1,0.541,0.7354,0.6169,0.9448],[1,0.6169,0.7354,0.6928,0.9448],[1,0.6928,0.7354,0.7687,0.9448],[1,0.7687,0.7354,0.8446,0.9448],[2,0.1904,0.0752,0.3223,0.3408],[2,0.3223,0.0752,0.4096,0.3408],[2,0.4096,0.0752,0.497,0.3408],[2,0.497,0.0752,0.5843,0.3408],[2,0.5843,0.0752,0.6717,0.3408],[2,0.6717,0.0752,0.759,0.3408],[2,0.759,0.0752,0.8464,0.3408],[2,0.1904,0.3684,0.3223,0.6464],[2,0.3223,0.3684,0.4096,0.6464],[2,0.4096,0.3684,0.4964,0.6464],[2,0.4964,0.3684,0.5831,0.6464],[2,0.5831,0.3684,0.6699,0.6464],[2,0.6699,0.3684,0.7566,0.6464],[2,0.7566,0.3684,0.8458,0.6464],[2,0.1904,0.6873,0.3361,0.9462],[2,0.3361,0.6873,0.4422,0.9462],[2,0.4422,0.6873,0.5422,0.9462],[2,0.5422,0.6873,0.6422,0.9462],[2,0.6422,0.6873,0.7422,0.9462],[2,0.7422,0.6873,0.8446,0.9462],[3,0.1904,0.0752,0.3331,0.3337],[3,0.3331,0.0752,0.4307,0.3337],[3,0.4307,0.0752,0.5283,0.3337],[3,0.5283,0.0752,0.6283,0.3337],[3,0.6283,0.0752,0.7283,0.3337],[3,0.7283,0.0752,0.8331,0.3337],[3,0.1904,0.317,0.3133,0.4603],[3,0.3133,0.317,0.4024,0.4603],[3,0.4024,0.317,0.491,0.4603],[3,0.491,0.317,0.5801,0.4603],[3,0.5801,0.317,0.6687,0.4603],[3,0.6687,0.317,0.7572,0.4603],[3,0.7572,0.317,0.8464,0.4603],[3,0.1904,0.445,0.3452,0.7059],[3,0.3452,0.445,0.4687,0.7059],[3,0.4687,0.445,0.5976,0.7059],[3,0.5976,0.445,0.7205,0.7059],[3,0.7205,0.445,0.8458,0.7059],[3,0.1904,0.702,0.3247,0.9457],[3,0.3247,0.702,0.4277,0.9457],[3,0.4277,0.702,0.5307,0.9457],[3,0.5307,0.702,0.6337,0.9457],[3,0.6337,0.702,0.7386,0.9457],[3,0.7386,0.702,0.8458,0.9457],[4,0.1904,0.0752,0.3494,0.3346],[4,0.3494,0.0752,0.4735,0.3346],[4,0.4735,0.0752,0.5976,0.3346],[4,0.5976,0.0752,0.7217,0.3346],[4,0.7217,0.0752,0.8458,0.3346],[4,0.1904,0.3603,0.3434,0.6254],[4,0.3434,0.3603,0.4651,0.6254],[4,0.4651,0.3603,0.5867,0.6254],[4,0.5867,0.3603,0.7078,0.6254],[4,0.7078,0.3603,0.8458,0.6254],[4,0.1904,0.6625,0.3663,0.9453],[4,0.3663,0.6625,0.4934,0.9453],[4,0.4934,0.6625,0.6205,0.9453],[4,0.6205,0.6625,0.7476,0.9453],[4,0.7476,0.6625,0.844,0.9453]]}">
+<h2>Hark, What Good News!</h2>
+<p class="composer">Crawford R. Thoburn</p><p class="day">The Nativity of Our Lord (Christmas Day)</p><p class="when">For Friday 25 December 2026</p>
+<div class="parts"><a class="part" style="background:#b42318" href="tracks/hark-what-good-news-e-flat-major/soprano.mp3" data-label="Soprano">Soprano</a><a class="part" style="background:#9a4a00" href="tracks/hark-what-good-news-e-flat-major/alto.mp3" data-label="Alto">Alto</a><a class="part" style="background:#1e6b34" href="tracks/hark-what-good-news-e-flat-major/tenor.mp3" data-label="Tenor">Tenor</a><a class="part" style="background:#1d4ed8" href="tracks/hark-what-good-news-e-flat-major/bass.mp3" data-label="Bass">Bass</a><a class="part" style="background:#3f3f46" href="tracks/hark-what-good-news-e-flat-major/all-parts.mp3" data-label="All parts">All parts</a></div>
+<p class="pdf"><a href="tracks/hark-what-good-news-e-flat-major/music.pdf">Print the music (PDF)</a></p>
+</section>
+<section class="piece" data-until="2027-01-06" data-title="Alleluia and Verse for Epiphany"
+ data-composer="Healey Willan" data-pages="[]" data-pdf="tracks/alleluia-and-verse-for-epiphany-f-major/music.pdf"
+ data-bars="{&quot;t&quot;:[2.53,7.58,10.11,15.16,22.11,25.89,31.58,34.11],&quot;b&quot;:[[0,0.1358,0.1541,0.47,0.3613],[0,0.47,0.1541,0.6329,0.3613],[0,0.6329,0.1541,0.865,0.3613],[0,0.1358,0.3722,0.6082,0.574],[0,0.6082,0.3722,0.865,0.574],[0,0.1358,0.5849,0.442,0.7891],[0,0.442,0.5849,0.614,0.7891],[0,0.614,0.5849,0.8634,0.7891]]}">
+<h2>Alleluia and Verse for Epiphany</h2>
+<p class="composer">Healey Willan</p><p class="day">The Epiphany of Our Lord</p><p class="when">For Wednesday 6 January 2027</p>
+<div class="parts"><a class="part" style="background:#b42318" href="tracks/alleluia-and-verse-for-epiphany-f-major/soprano.mp3" data-label="Soprano">Soprano</a><a class="part" style="background:#9a4a00" href="tracks/alleluia-and-verse-for-epiphany-f-major/alto.mp3" data-label="Alto">Alto</a><a class="part" style="background:#1e6b34" href="tracks/alleluia-and-verse-for-epiphany-f-major/tenor.mp3" data-label="Tenor">Tenor</a><a class="part" style="background:#1d4ed8" href="tracks/alleluia-and-verse-for-epiphany-f-major/bass.mp3" data-label="Bass">Bass</a><a class="part" style="background:#3f3f46" href="tracks/alleluia-and-verse-for-epiphany-f-major/all-parts.mp3" data-label="All parts">All parts</a></div>
+<p class="pdf"><a href="tracks/alleluia-and-verse-for-epiphany-f-major/music.pdf">Print the music (PDF)</a></p>
+</section>
+<p class="empty" id="none" hidden>There are no pieces here at the moment.</p>
+</main>
+<footer>Updated Wednesday 23 December 2026</footer>
+
+<div id="view" hidden>
+  <div class="vtop">
+    <div class="vrow">
+      <button type="button" id="back">&#8249; Back</button>
+      <div class="vtitle"><div class="t" id="vt"></div><div class="p" id="vp"></div></div>
+      <button type="button" class="vspace" aria-hidden="true" tabindex="-1">&#8249; Back</button>
+    </div>
+    <div class="vparts" id="vparts" hidden></div>
+    <div class="vzoom">
+      <button type="button" id="smaller">Music Smaller</button>
+      <button type="button" id="bigger">Music Larger</button>
+    </div>
+    <div class="vhint" id="vhint" hidden>Tap a bar in the music to play from there.</div>
+  </div>
+  <div class="music" id="music"></div>
+  <div class="vbar">
+    <div class="row">
+      <button type="button" class="play" id="play">Pause</button>
+    </div>
+    <div class="bar"><input type="range" id="pos" min="0" max="1000" value="0" aria-label="Position">
+      <span class="time" id="time">0:00 / 0:00</span></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // Hide pieces once the day they were sung has passed.
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var shown = 0;
+  document.querySelectorAll(".piece").forEach(function (s) {
+    var u = s.getAttribute("data-until");
+    if (u) {
+      var p = u.split("-"), d = new Date(+p[0], +p[1] - 1, +p[2]);
+      if (d < today) { s.hidden = true; return; }
+    }
+    shown++;
+  });
+  if (!shown && document.querySelector(".piece")) document.getElementById("none").hidden = false;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var audio = new Audio(), card = null, link = null, dragging = false, lock = null;
+  // zoom 1 = a page as wide as the screen. On a wide screen (a computer, a tablet on its side)
+  // that is far too big, so until the singer picks a size a whole page fits the height.
+  // On a phone a whole page is too small to read, so the music fills the width with the page
+  // margins left off (where the bars are is known), and the singer pinches for more.
+  // Each piece opens at its default size (Richard 2026-12-19), so the size isn't saved.
+  var zoom = 0, loadedFor = null, pages = [], pdfLib = null;
+  function span() {
+    var lo = 1, hi = 0;
+    if (bars) bars.b.forEach(function (b) { lo = Math.min(lo, b[1]); hi = Math.max(hi, b[3]); });
+    return hi > lo ? [lo, hi] : null;
+  }
+  function fitZoom() {
+    var box = $("music");
+    if (!box.clientWidth || !box.clientHeight) return 1;
+    if (box.clientWidth < 600 || window.innerHeight < 520) { var sp = span(); return sp ? Math.min(2, Math.max(1, 1 / (sp[1] - sp[0] + 0.07))) : 1; }
+    return minZoom();
+  }
+  function pageShape() {        // width / height of the first page
+    var f = pages[0];
+    if (f && f.img && f.img.naturalHeight) return f.img.naturalWidth / f.img.naturalHeight;
+    if (f && f.page) { var v = f.page.getViewport({ scale: 1 }); return v.width / v.height; }
+    return 0.77;
+  }
+  function minZoom() {
+    // smallest size: one whole page on the screen, never smaller (Richard 2026-12-19); on a
+    // phone that is a page as wide as the screen
+    var box = $("music");
+    if (!box.clientWidth || !box.clientHeight) return 0.25;
+    var z = (box.clientHeight - 12) * pageShape() / (box.clientWidth - 4);
+    if (window.innerHeight < 520) z = Math.max(z, 0.5);   // a phone on its side: a whole page would be tiny
+    return Math.min(1, Math.max(0.25, z));
+  }
+  function setZoom(z) { zoom = Math.min(3, Math.max(minZoom(), z)); drawPages(); }
+
+  function fmt(t) { if (!isFinite(t)) return "0:00"; t = Math.floor(t); return Math.floor(t / 60) + ":" + ("0" + t % 60).slice(-2); }
+  function keepAwake(on) {
+    try {
+      if (on && "wakeLock" in navigator && !lock) navigator.wakeLock.request("screen").then(function (l) { lock = l; l.addEventListener("release", function () { lock = null; }); }).catch(function () {});
+      if (!on && lock) { lock.release(); lock = null; }
+    } catch (e) {}
+  }
+
+  // ---- the music
+  function msg(text) { var m = $("music"); m.innerHTML = ""; var p = document.createElement("p"); p.className = "msg"; p.textContent = text; m.appendChild(p); }
+  function drawPages() {
+    var box = $("music"), w = Math.max(1, (box.clientWidth - 4) * (zoom || fitZoom()));
+    pages.forEach(function (pg) {
+      if (pg.img) { pg.img.style.width = w + "px"; return; }
+      var vp1 = pg.page.getViewport({ scale: 1 }), s = w / vp1.width;
+      // sharp on phone screens, but not so many pixels that a phone runs out of memory
+      var dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12e6 / (w * w * vp1.height / vp1.width)));
+      dpr = Math.max(dpr, 0.5);
+      var vp = pg.page.getViewport({ scale: s * dpr });
+      pg.c.width = Math.floor(vp.width); pg.c.height = Math.floor(vp.height);
+      pg.c.style.width = Math.floor(vp.width / dpr) + "px"; pg.c.style.height = Math.floor(vp.height / dpr) + "px";
+      if (pg.task) pg.task.cancel();
+      pg.task = pg.page.render({ canvas: pg.c, viewport: vp });
+      pg.task.promise.catch(function () {});
+    });
+  }
+  function toMusic() {     // start at the left edge of the music, not the page margin
+    var sp = span(), first = pages[0] && (pages[0].img || pages[0].c), box = $("music");
+    if (sp && first && first.offsetWidth > box.clientWidth)
+      box.scrollLeft = Math.max(0, (sp[0] + sp[1]) / 2 * first.offsetWidth - box.clientWidth / 2);
+  }
+  function newSheet() {
+    var m = $("music"); m.innerHTML = "";
+    var sh = document.createElement("div"); sh.className = "sheet"; m.appendChild(sh); return sh;
+  }
+
+  // ---- pinch to zoom (and trackpad pinch, which arrives as ctrl + wheel): stretch the music
+  // while the fingers move, then redraw it sharp at the new size with the same spot under them
+  var pz = null, lastPinch = 0, wheelT = null;
+  function pinchStart(x, y) {
+    var m = $("music"), sh = m.querySelector(".sheet"), el = document.elementFromPoint(x, y), a = null;
+    if (!sh || !pages.length) return null;
+    pages.forEach(function (pg) {
+      var t = pg.img || pg.c;
+      if (t === el) { var r = t.getBoundingClientRect(); a = { el: t, u: (x - r.left) / r.width, v: (y - r.top) / r.height }; }
+    });
+    var mr = m.getBoundingClientRect();
+    sh.style.transformOrigin = (x - mr.left + m.scrollLeft) + "px " + (y - mr.top + m.scrollTop) + "px";
+    return { z0: zoom || fitZoom(), s: 1, x: x, y: y, a: a, sh: sh };
+  }
+  function pinchMove(s) {
+    if (!pz) return;
+    pz.s = Math.min(3, Math.max(minZoom(), pz.z0 * s)) / pz.z0;
+    pz.sh.style.transform = "scale(" + pz.s + ")";
+  }
+  function pinchEnd() {
+    if (!pz) return;
+    var p = pz; pz = null; lastPinch = Date.now();
+    p.sh.style.transform = "";
+    if (Math.abs(p.s - 1) < 0.02) return;
+    setZoom(p.z0 * p.s);
+    if (p.a) {
+      var m = $("music"), r = p.a.el.getBoundingClientRect();
+      m.scrollLeft += r.left + p.a.u * r.width - p.x;
+      m.scrollTop += r.top + p.a.v * r.height - p.y;
+    }
+  }
+  var music = $("music"), d0 = 1;
+  function dist(ev) { var a = ev.touches[0], b = ev.touches[1]; return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1; }
+  music.addEventListener("touchstart", function (ev) {
+    if (ev.touches.length !== 2) return;
+    var a = ev.touches[0], b = ev.touches[1];
+    d0 = dist(ev); pz = pinchStart((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+    if (pz) ev.preventDefault();
+  }, { passive: false });
+  music.addEventListener("touchmove", function (ev) {
+    if (pz && ev.touches.length === 2) { pinchMove(dist(ev) / d0); ev.preventDefault(); }
+  }, { passive: false });
+  music.addEventListener("touchend", function (ev) { if (pz && ev.touches.length < 2) pinchEnd(); });
+  music.addEventListener("touchcancel", pinchEnd);
+  document.addEventListener("gesturestart", function (ev) { if (!$("view").hidden) ev.preventDefault(); });
+  music.addEventListener("wheel", function (ev) {
+    if (!ev.ctrlKey) return;
+    ev.preventDefault();
+    if (!pz) pz = pinchStart(ev.clientX, ev.clientY);
+    if (!pz) return;
+    pinchMove(pz.s * Math.exp(-ev.deltaY / 150));
+    clearTimeout(wheelT); wheelT = setTimeout(pinchEnd, 250);
+  }, { passive: false });
+
+  // ---- tap a bar to play from there (Richard: no highlighting, it would distract)
+  var bars = null;
+  $("music").addEventListener("click", function (ev) {
+    if (!bars || Date.now() - lastPinch < 500) return;
+    var i = -1;
+    for (var k = 0; k < pages.length; k++) if ((pages[k].img || pages[k].c) === ev.target) i = k;
+    if (i < 0) return;
+    var r = ev.target.getBoundingClientRect();
+    var fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height, best = -1, gap = 9;
+    bars.b.forEach(function (b, n) {
+      if (b[0] !== i || bars.t[n] == null || fx < b[1] || fx >= b[3] || fy < b[2] || fy > b[4]) return;
+      var d = Math.abs(fy - (b[2] + b[4]) / 2);      // systems can overlap a little: take the nearer
+      if (d < gap) { gap = d; best = n; }
+    });
+    if (best < 0) return;
+    try { audio.currentTime = Math.max(0, bars.t[best] - 0.05); } catch (e) { return; }
+    if (audio.paused) audio.play().catch(function () {});
+  });
+  function loadMusic(c) {
+    if (loadedFor === c) return;
+    loadedFor = c; pages = []; zoom = 0; $("music").scrollTop = 0; $("music").scrollLeft = 0;
+    try { bars = JSON.parse(c.getAttribute("data-bars") || "null"); } catch (e) { bars = null; }
+    if (bars && !(bars.t && bars.b && bars.t.length === bars.b.length)) bars = null;
+    $("music").classList.toggle("taps", !!bars); $("vhint").hidden = !bars;
+    var pdf = c.getAttribute("data-pdf"), imgs = JSON.parse(c.getAttribute("data-pages") || "[]");
+    if (imgs.length) {
+      var sh = newSheet();
+      imgs.forEach(function (src) { var i = document.createElement("img"); i.src = src; i.alt = "Music"; sh.appendChild(i); pages.push({ img: i }); });
+      drawPages(); toMusic(); return;
+    }
+    if (!pdf) { msg("There's no music on screen for this piece. Your track is playing."); return; }
+    msg("Loading the music...");
+    (pdfLib ? Promise.resolve(pdfLib) : import("./pdfjs/pdf.min.js").then(function (lib) {
+      lib.GlobalWorkerOptions.workerSrc = "pdfjs/pdf.worker.min.js"; pdfLib = lib; return lib;
+    })).then(function (lib) {
+      return lib.getDocument({ url: pdf, wasmUrl: "pdfjs/wasm/" }).promise;
+    }).then(function (doc) {
+      if (loadedFor !== c) return;
+      var all = [];
+      for (var i = 1; i <= doc.numPages; i++) all.push(doc.getPage(i));
+      return Promise.all(all).then(function (list) {
+        if (loadedFor !== c) return;
+        var sh = newSheet();
+        list.forEach(function (page) { var cv = document.createElement("canvas"); sh.appendChild(cv); pages.push({ page: page, c: cv }); });
+        drawPages(); toMusic();
+      });
+    }).catch(function () {
+      msg("The music couldn't be shown here. Use the Print the music link instead.");
+    });
+  }
+
+  // ---- the player
+  function play(a, keepTime) {
+    var t = keepTime ? audio.currentTime : 0;
+    link = a;
+    document.querySelectorAll("#vparts a").forEach(function (x) { x.classList.toggle("on", x.getAttribute("href") === a.getAttribute("href")); });
+    $("vp").textContent = a.getAttribute("data-label");
+    audio.src = a.getAttribute("href");
+    if (t) audio.addEventListener("loadedmetadata", function seek() { audio.removeEventListener("loadedmetadata", seek); try { audio.currentTime = t; } catch (e) {} });
+    audio.play().catch(function () { $("play").textContent = "Play"; });
+    if ("mediaSession" in navigator && window.MediaMetadata)
+      navigator.mediaSession.metadata = new MediaMetadata({ title: a.getAttribute("data-label") + " – " + card.getAttribute("data-title"), artist: document.title });
+  }
+  function unzoomPage() {
+    // if the page itself was zoomed (pinching the list), Safari keeps that zoom; briefly capping
+    // the scale snaps it back to normal size, then pinching the list works again
+    var m = $("vpmeta"); if (!m) return;
+    m.setAttribute("content", "width=device-width, initial-scale=1, maximum-scale=1");
+    setTimeout(function () { m.setAttribute("content", "width=device-width, initial-scale=1"); }, 400);
+  }
+  function open(c, a) {
+    card = c; unzoomPage();
+    $("vt").textContent = c.getAttribute("data-title");
+    var vp = $("vparts"); vp.innerHTML = "";
+    c.querySelectorAll("a.part").forEach(function (b) {
+      var x = document.createElement("a"); x.href = b.getAttribute("href"); x.textContent = b.getAttribute("data-label");
+      x.setAttribute("data-label", b.getAttribute("data-label")); x.style.background = b.style.background;
+      x.addEventListener("click", function (ev) { ev.preventDefault(); play(x, true); });
+      vp.appendChild(x);
+    });
+    $("view").hidden = false; document.body.style.overflow = "hidden";
+    if (!history.state || !history.state.listening) history.pushState({ listening: true }, "");
+    loadMusic(c);
+    play(vp.querySelector('a[href="' + a.getAttribute("href") + '"]') || a, false);
+  }
+  function close() {
+    audio.pause(); keepAwake(false);
+    $("view").hidden = true; document.body.style.overflow = "";
+  }
+  window.addEventListener("popstate", function () { if (!$("view").hidden) close(); });
+  $("back").addEventListener("click", function () { if (history.state && history.state.listening) history.back(); else close(); });
+  $("bigger").addEventListener("click", function () { setZoom((zoom || fitZoom()) * 1.25); });
+  $("smaller").addEventListener("click", function () { setZoom((zoom || fitZoom()) / 1.25); });
+  var rt; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(drawPages, 300); });
+
+  $("play").addEventListener("click", function () { audio.paused ? audio.play() : audio.pause(); });
+  var pos = $("pos");
+  pos.addEventListener("input", function () {
+    dragging = true;
+    if (isFinite(audio.duration)) $("time").textContent = fmt(pos.value / 1000 * audio.duration) + " / " + fmt(audio.duration);
+  });
+  pos.addEventListener("change", function () {
+    if (isFinite(audio.duration)) audio.currentTime = pos.value / 1000 * audio.duration;
+    dragging = false;
+  });
+  audio.addEventListener("timeupdate", function () {
+    if (dragging) return;
+    if (isFinite(audio.duration) && audio.duration > 0) pos.value = Math.round(audio.currentTime / audio.duration * 1000);
+    $("time").textContent = fmt(audio.currentTime) + " / " + fmt(audio.duration);
+  });
+  audio.addEventListener("play", function () { $("play").textContent = "Pause"; keepAwake(true); });
+  audio.addEventListener("pause", function () { $("play").textContent = "Play"; keepAwake(false); });
+  audio.addEventListener("ended", function () { $("play").textContent = "Play again"; keepAwake(false); });
+
+  document.querySelectorAll("a.part").forEach(function (a) {
+    a.addEventListener("click", function (ev) { ev.preventDefault(); open(a.closest(".piece"), a); });
+  });
+})();
+</script>
+</body>
+</html>
